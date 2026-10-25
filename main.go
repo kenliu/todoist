@@ -42,7 +42,7 @@ func GetClient(c *cli.Context) *todoist.Client {
 // isHelpCommand returns true if the given arguments represent a help invocation
 // that should skip authentication and config setup.
 func isHelpCommand(cliArgs []string, osArgs []string) bool {
-	if len(cliArgs) == 0 || cliArgs[0] == "help" || cliArgs[0] == "h" {
+	if len(cliArgs) == 0 || cliArgs[0] == "help" || cliArgs[0] == "h" || cliArgs[0] == "version" {
 		return true
 	}
 	for _, a := range osArgs {
@@ -106,6 +106,20 @@ func main() {
 		Aliases: []string{"p"},
 		Usage:   "sort the output by priority",
 	}
+	remoteFlag := cli.BoolFlag{
+		Name:    "remote",
+		Aliases: []string{"r"},
+		Usage:   "execute filter on Todoist's servers instead of the local parser (requires --filter)",
+	}
+	remoteFlagNoFilterRequired := cli.BoolFlag{
+		Name:    "remote",
+		Aliases: []string{"r"},
+		Usage:   "execute filter on Todoist's servers instead of the local parser",
+	}
+	limitFlag := cli.IntFlag{
+		Name:  "limit",
+		Usage: "cap total results returned when --remote is set (default: no limit)",
+	}
 	reminderFlg := cli.BoolFlag{
 		Name:    "reminder",
 		Aliases: []string{"r"},
@@ -122,6 +136,10 @@ func main() {
 	descriptionFlag := cli.StringFlag{
 		Name:  "description",
 		Usage: "task description",
+	}
+	deadlineFlag := cli.StringFlag{
+		Name:  "deadline",
+		Usage: "Task deadline date in YYYY-MM-DD format (e.g., 2025-02-12). Separate from due date. Pass empty string to clear the deadline.",
 	}
 
 	app.Flags = []cli.Flag{
@@ -270,8 +288,15 @@ func main() {
 			Flags: []cli.Flag{
 				&filterFlag,
 				&sortPriorityFlag,
+				&remoteFlag,
+				&limitFlag,
 			},
 			ArgsUsage: " ",
+			Description: "By default, --filter is parsed locally and applied to the cached task store.\n" +
+				"With --remote, the filter is sent to Todoist's server for evaluation,\n" +
+				"which supports the full filter syntax including features the local\n" +
+				"parser doesn't handle. --remote requires --filter.\n\n" +
+				"Results auto-paginate; use --limit to cap the total number returned.",
 		},
 		{
 			Name:   "show",
@@ -293,6 +318,23 @@ func main() {
 			ArgsUsage: " ",
 		},
 		{
+			Name:    "today",
+			Aliases: []string{"tod"},
+			Usage:   "Show tasks due today",
+			Action:  Today,
+			Flags: []cli.Flag{
+				&filterFlag,
+				&sortPriorityFlag,
+				&remoteFlagNoFilterRequired,
+				&limitFlag,
+			},
+			ArgsUsage: " ",
+			Description: "Displays all active tasks across all projects with a due date of today.\n" +
+				"Use --filter to further narrow results.\n" +
+				"By default, --filter is parsed locally. Use --remote to evaluate\n" +
+				"the filter on Todoist's servers.",
+		},
+		{
 			Name:    "add",
 			Aliases: []string{"a"},
 			Usage:   "Add task",
@@ -307,6 +349,7 @@ func main() {
 				&dateFlag,
 				&reminderFlg,
 				&descriptionFlag,
+				&deadlineFlag,
 			},
 			ArgsUsage: "<Item content>",
 		},
@@ -325,6 +368,7 @@ func main() {
 				&sectionNameFlag,
 				&dateFlag,
 				&descriptionFlag,
+				&deadlineFlag,
 			},
 			ArgsUsage: "<Item ID>",
 		},
@@ -334,6 +378,18 @@ func main() {
 			Usage:     "Close task",
 			Action:    Close,
 			ArgsUsage: "<Item ID>",
+		},
+		{
+			Name:      "reopen",
+			Usage:     "Reopen (uncomplete) a closed task",
+			Action:    Reopen,
+			ArgsUsage: "<Item ID> [<Item ID>...]",
+			Description: "IDs can be obtained from `todoist completed-list`.\n\n" +
+				"The reopened task won't appear in `todoist list` until the next\n" +
+				"`todoist sync` -- the local cache only tracks active tasks, and\n" +
+				"reopen does not refresh it.\n\n" +
+				"Note: per the Todoist API, reopening a subtask will also restore\n" +
+				"any completed parent tasks and the parent section from history.",
 		},
 		{
 			Name:      "delete",
@@ -347,6 +403,13 @@ func main() {
 			Usage:     "Show all labels",
 			Action:    Labels,
 			ArgsUsage: " ",
+		},
+		{
+			Name:      "filters",
+			Usage:     "Show all filters",
+			Action:    Filters,
+			ArgsUsage: " ",
+			Description: "Lists all saved filters with their ID, name, query, and favorite status. Filters are displayed in their Todoist UI order.",
 		},
 		{
 			Name:      "projects",
@@ -461,6 +524,12 @@ func main() {
 			Usage:     "Quick add a task",
 			Action:    Quick,
 			ArgsUsage: "<Item content>",
+		},
+		{
+			Name:      "version",
+			Usage:     "Show version information",
+			Action:    Version,
+			ArgsUsage: " ",
 		},
 	}
 	if err := app.Run(os.Args); err != nil {

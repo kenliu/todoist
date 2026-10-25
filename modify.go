@@ -25,9 +25,15 @@ func Modify(c *cli.Context) error {
 	if item == nil {
 		return IdNotFound
 	}
-	item.Content = c.String("content")
-	item.Description = c.String("description")
-	item.Priority = priorityMapping[c.Int("priority")]
+	if c.IsSet("content") {
+		item.Content = c.String("content")
+	}
+	if c.IsSet("description") {
+		item.Description = c.String("description")
+	}
+	if c.IsSet("priority") {
+		item.Priority = priorityMapping[c.Int("priority")]
+	}
 	if labelNames := c.String("label-names"); labelNames != "" {
 		stringNames := strings.Split(labelNames, ",")
 		names := []string{}
@@ -37,7 +43,24 @@ func Modify(c *cli.Context) error {
 		item.LabelNames = names
 	}
 
-	item.Due = &todoist.Due{String: c.String("date")}
+	if c.IsSet("date") {
+		dateValue := c.String("date")
+		item.DateString = dateValue
+		if dateValue == "null" {
+			item.Due = nil
+		} else {
+			item.Due = &todoist.Due{String: dateValue}
+		}
+	}
+
+	if c.IsSet("deadline") {
+		deadlineDate := c.String("deadline")
+		if deadlineDate == "null" {
+			item.Deadline = &todoist.Deadline{Date: ""}
+		} else {
+			item.Deadline = &todoist.Deadline{Date: deadlineDate}
+		}
+	}
 
 	projectID := c.String("project-id")
 	if projectID == "" {

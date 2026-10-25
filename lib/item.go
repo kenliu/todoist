@@ -2,6 +2,8 @@ package todoist
 
 import (
 	"context"
+	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -23,6 +25,11 @@ type Due struct {
 	IsRecurring bool   `json:"is_recurring"`
 	String      string `json:"string"`
 	Lang        string `json:"lang"`
+}
+
+type Deadline struct {
+	Date string `json:"date"`
+	Lang string `json:"lang,omitempty"`
 }
 
 type BaseItem struct {
@@ -75,6 +82,7 @@ type Item struct {
 	DateString     string      `json:"date_string"`
 	DayOrder       int         `json:"day_order"`
 	Due            *Due        `json:"due"`
+	Deadline       *Deadline   `json:"deadline"`
 	HasMoreNotes   bool        `json:"has_more_notes"`
 	IsArchived     int         `json:"is_archived"`
 	IsDeleted      bool        `json:"is_deleted"`
@@ -171,6 +179,9 @@ func (item Item) AddParam() interface{} {
 	if item.Due != nil {
 		param["due"] = item.Due
 	}
+	if item.Deadline != nil {
+		param["deadline"] = item.Deadline
+	}
 	if item.SectionID != "" {
 		param["section_id"] = item.SectionID
 	}
@@ -203,8 +214,17 @@ func (item Item) UpdateParam() interface{} {
 	if item.Priority != 0 {
 		param["priority"] = item.Priority
 	}
-	if item.Due != nil {
+	if item.DateString == "null" || item.DateString == "" {
+		param["due"] = nil
+	} else if item.Due != nil {
 		param["due"] = item.Due
+	}
+	if item.Deadline != nil {
+		if item.Deadline.Date == "" {
+			param["deadline"] = nil
+		} else {
+			param["deadline"] = item.Deadline
+		}
 	}
 	if item.Description != "" {
 		param["description"] = item.Description
@@ -257,6 +277,41 @@ func (c *Client) DeleteItem(ctx context.Context, ids []string) error {
 		commands = append(commands, command)
 	}
 	return c.ExecCommands(ctx, commands)
+}
+
+func (c *Client) ReopenItem(ctx context.Context, id string) error {
+	return c.doRestApi(ctx, http.MethodPost, "tasks/"+id+"/reopen", nil, nil)
+}
+
+type ItemFilterResponse struct {
+	Results    []Item  `json:"results"`
+	NextCursor *string `json:"next_cursor"`
+}
+
+// FilterItems calls GET /api/v1/tasks/filter with the given query string,
+// auto-paginating until exhausted (or until limit results are collected when limit > 0).
+// limit <= 0 means "no limit, fetch all pages".
+func (c *Client) FilterItems(ctx context.Context, query string, limit int) ([]Item, error) {
+	var results []Item
+	cursor := ""
+	for {
+		params := url.Values{"query": {query}}
+		if cursor != "" {
+			params.Set("cursor", cursor)
+		}
+		var resp ItemFilterResponse
+		if err := c.doApi(ctx, http.MethodGet, "tasks/filter", params, &resp); err != nil {
+			return nil, err
+		}
+		results = append(results, resp.Results...)
+		if limit > 0 && len(results) >= limit {
+			return results[:limit], nil
+		}
+		if resp.NextCursor == nil || *resp.NextCursor == "" {
+			return results, nil
+		}
+		cursor = *resp.NextCursor
+	}
 }
 
 func (c *Client) MoveItem(ctx context.Context, item *Item, projectId string) error {

@@ -78,8 +78,9 @@ func (c *Client) doApi(ctx context.Context, method string, uri string, params ur
 	c.Log("response: %#v", resp)
 
 	if resp.StatusCode != http.StatusOK {
-		c.Log("%s", ParseAPIError("bad request", resp).Error())
-		return ParseAPIError("bad request", resp)
+		err := ParseAPIError("bad request", resp)
+		c.Log("%s", err.Error())
+		return err
 	} else if res == nil {
 		return nil
 	}
@@ -125,9 +126,13 @@ func (c *Client) doRestApi(ctx context.Context, method string, uri string, body 
 
 	c.Log("response: %#v", resp)
 
+	if resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
 	if resp.StatusCode != http.StatusOK {
-		c.Log("%s", ParseAPIError("bad request", resp).Error())
-		return ParseAPIError("bad request", resp)
+		err := ParseAPIError("bad request", resp)
+		c.Log("%s", err.Error())
+		return err
 	} else if res == nil {
 		return nil
 	}
@@ -180,10 +185,20 @@ func (c *Client) QuickCommand(ctx context.Context, text string) error {
 func (c *Client) Sync(ctx context.Context) error {
 	params := url.Values{"sync_token": {"*"}, "resource_types": {"[\"all\"]"}}
 
-	err := c.doApi(ctx, http.MethodPost, "sync", params, &c.Store)
+	// Decode into a fresh store: decoding into the cache-populated store
+	// merges each incoming item into whatever item previously occupied the
+	// same slice index, and null fields (e.g. section_id) keep stale values.
+	store := Store{}
+	err := c.doApi(ctx, http.MethodPost, "sync", params, &store)
 	if err != nil {
 		return err
 	}
+	if c.Store == nil {
+		c.Store = &store
+	} else {
+		*c.Store = store
+	}
+	c.Store.SchemaVersion = CurrentSchemaVersion
 	c.Store.ConstructItemTree()
 	return nil
 }
