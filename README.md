@@ -75,6 +75,7 @@ COMMANDS:
      karma                    Show karma
      sync, s                  Sync cache
      quick, q                 Quick add a task
+     auth                     Manage the Todoist API token (login, logout, status)
      help, h                  Show a list of commands or help for one command
 
 GLOBAL OPTIONS:
@@ -177,6 +178,17 @@ $ make install
 When you run `todoist` first time, you will be asked your Todoist API token.
 Please input Todoist API token and register it. In order to get your API token
 go to [https://app.todoist.com/app/settings/integrations/developer](https://app.todoist.com/app/settings/integrations/developer)
+
+To replace, remove, or check the token later:
+
+```
+$ todoist auth login    # prompt for a new token (hidden input), check it, and save it
+$ todoist auth logout   # remove the token from the config file and clear the cache
+$ todoist auth status   # show where the token comes from and check that it is still valid
+```
+
+`auth login` also reads the token from stdin, e.g. `pass show todoist | todoist auth login`.
+If `TODOIST_TOKEN` is set in your environment, it overrides the config file.
 
 ### Sync
 

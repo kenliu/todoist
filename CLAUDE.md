@@ -63,6 +63,7 @@ The codebase is organized into two main layers:
    - `completed.go` - List completed tasks (premium, 90-day default range)
    - `labels.go`, `projects.go`, `add_project.go` - Label/project management
    - `karma.go` - Display user karma
+   - `auth.go` - `auth login/logout/status`, config file token read/write
    - `sync.go` - Sync cache with Todoist API
    - `format.go` - Output formatting (colors, dates, priorities)
    - `cache.go` - Local cache management for offline access
@@ -128,6 +129,7 @@ Available subcommands (via urfave/cli/v2):
 - `karma` - Show user karma
 - `sync` / `s` - Sync cache
 - `quick` / `q` - Quick add (uses REST endpoint)
+- `auth login|logout|status` - Set, remove, or check the API token (skips `app.Before` token setup/sync)
 
 Global flags: `--header`, `--color`, `--csv`, `--debug`, `--namespace`, `--indent`, `--project-namespace`
 

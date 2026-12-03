@@ -7,8 +7,6 @@ import (
 	"runtime"
 
 	"encoding/csv"
-	"encoding/json"
-	"io/ioutil"
 	"path/filepath"
 
 	"github.com/fatih/color"
@@ -178,6 +176,12 @@ func main() {
 		if isHelpCommand(c.Args().Slice(), os.Args) {
 			return nil
 		}
+		// auth commands manage the token themselves and must work even when
+		// the stored token is missing or invalid (Before would otherwise
+		// prompt for one or fail on the initial sync).
+		if isAuthCommand(c.Args().Slice()) {
+			return nil
+		}
 
 		var store todoist.Store
 
@@ -191,8 +195,6 @@ func main() {
 		viper.AddConfigPath(".")
 		viper.SetEnvPrefix("todoist") // uppercased automatically by viper
 		viper.AutomaticEnv()
-
-		var token string
 
 		configFile := filepath.Join(configPath, configName+"."+configType)
 		if err := AssureExists(configFile); err != nil {
@@ -210,18 +212,13 @@ func main() {
 			// token missing (not provided via config file or environment variables)
 			// => ask interactively for token and store it in config file.
 			fmt.Println("No API token found. A Todoist API token is required for this application.")
-			fmt.Println("You can find your token in the Todoist Settings under Integrations > Developer:")
-			fmt.Printf("%s\n", color.CyanString("https://todoist.com/app/settings/integrations/developer"))
-			fmt.Print("\nTodoist API Token: ")
-			fmt.Scan(&token)
-			viper.Set("token", token)
-			buf, err := json.MarshalIndent(viper.AllSettings(), "", "  ")
+			token, err := promptForToken()
 			if err != nil {
-				panic(fmt.Errorf("Fatal error config file: %s \n", err))
+				return err
 			}
-			err = ioutil.WriteFile(configFile, buf, 0600)
-			if err != nil {
-				panic(fmt.Errorf("Fatal error config file: %s \n", err))
+			viper.Set("token", token)
+			if err := saveToken(configFile, token); err != nil {
+				return fmt.Errorf("could not save token: %w", err)
 			}
 		}
 
@@ -524,6 +521,48 @@ func main() {
 			Usage:     "Quick add a task",
 			Action:    Quick,
 			ArgsUsage: "<Item content>",
+		},
+		{
+			Name:      "auth",
+			Usage:     "Manage the Todoist API token",
+			ArgsUsage: "<login|logout|status>",
+			Description: "Set, remove, or check the API token stored in the config file.\n" +
+				"The " + tokenEnvVar + " environment variable, if set, overrides the config file.",
+			Subcommands: []*cli.Command{
+				{
+					Name:      "login",
+					Usage:     "Set or replace the API token",
+					Action:    AuthLogin,
+					ArgsUsage: " ",
+					Description: "Prompts for a token (input is hidden), checks it with Todoist, and\n" +
+						"saves it to the config file. Other settings in the config file are kept.\n" +
+						"If the token is rejected, the config file is left unchanged.\n\n" +
+						"The token can also be piped in, e.g.:\n" +
+						"  pass show todoist | todoist auth login\n\n" +
+						"The local cache is deleted, so the next command does a full sync\n" +
+						"for the account the new token belongs to.",
+				},
+				{
+					Name:      "logout",
+					Usage:     "Remove the API token",
+					Action:    AuthLogout,
+					ArgsUsage: " ",
+					Description: "Removes the token from the config file and deletes the local cache.\n" +
+						"Other settings in the config file are kept. The next command will\n" +
+						"prompt for a new token.",
+				},
+				{
+					Name:      "status",
+					Usage:     "Check whether the API token is valid",
+					Action:    AuthStatus,
+					ArgsUsage: " ",
+					Description: "Shows where the active token comes from (" + tokenEnvVar + " or the\n" +
+						"config file), then calls the Todoist API to check that it is still\n" +
+						"valid and shows which account it belongs to.\n\n" +
+						"Exits non-zero if there is no token, the token is rejected, or\n" +
+						"Todoist could not be reached.",
+				},
+			},
 		},
 		{
 			Name:      "version",

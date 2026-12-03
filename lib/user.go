@@ -1,5 +1,11 @@
 package todoist
 
+import (
+	"context"
+	"net/http"
+	"net/url"
+)
+
 type User struct {
 	AutoReminder      int         `json:"auto_reminder"`
 	AvatarBig         string      `json:"avatar_big"`
@@ -42,4 +48,18 @@ type User struct {
 		Minutes   int    `json:"minutes"`
 		Timezone  string `json:"timezone"`
 	} `json:"tz_info"`
+}
+
+// FetchUser fetches the authenticated user's profile from the Sync API
+// without touching the client's Store. It is used to check that an API
+// token is valid and to identify which account it belongs to.
+func (c *Client) FetchUser(ctx context.Context) (User, error) {
+	params := url.Values{"sync_token": {"*"}, "resource_types": {"[\"user\"]"}}
+	var res struct {
+		User User `json:"user"`
+	}
+	if err := c.doApi(ctx, http.MethodPost, "sync", params, &res); err != nil {
+		return User{}, err
+	}
+	return res.User, nil
 }
